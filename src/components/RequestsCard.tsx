@@ -4,6 +4,12 @@ import { GradientTealBlue } from '@visx/gradient';
 import { Group } from '@visx/group';
 import { scaleBand, scaleLinear } from '@visx/scale';
 import { Bar } from '@visx/shape';
+import {
+  withTooltip,
+  Tooltip,
+  defaultStyles as defaultTooltipStyles,
+} from '@visx/tooltip';
+import { WithTooltipProvidedProps } from '@visx/tooltip/lib/enhancers/withTooltip';
 import React, { useState, useEffect, useRef } from 'react';
 
 import {
@@ -26,6 +32,12 @@ interface LogData {
   results: LogEntry[];
 }
 
+interface TooltipData {
+  hour: number;
+  count: number;
+  date: Date;
+}
+
 // Temporary example data for a 24-hour period
 const exampleData = Array.from({ length: 24 }, (_, i) => ({
   hour: i,
@@ -33,17 +45,17 @@ const exampleData = Array.from({ length: 24 }, (_, i) => ({
 }));
 
 const generateYAxisTicks = (maxValue: number): number[] => {
-    if (isNaN(maxValue) || maxValue === 0) {
-      return [0];
-    }
-    if (maxValue <= 5) {
-      return Array.from({ length: maxValue + 1 }, (_, i) => i);
-    }
-    const log10 = Math.floor(Math.log10(maxValue));
-    const tickUnit = Math.pow(10, log10) / 2;
-    const maxTick = Math.ceil(maxValue / tickUnit) * tickUnit;
-    return Array.from({ length: 6 }, (_, i) => Math.round((i * maxTick) / 5));
-  };
+  if (isNaN(maxValue) || maxValue === 0) {
+    return [0];
+  }
+  if (maxValue <= 5) {
+    return Array.from({ length: maxValue + 1 }, (_, i) => i);
+  }
+  const log10 = Math.floor(Math.log10(maxValue));
+  const tickUnit = Math.pow(10, log10) / 2;
+  const maxTick = Math.ceil(maxValue / tickUnit) * tickUnit;
+  return Array.from({ length: 6 }, (_, i) => Math.round((i * maxTick) / 5));
+};
 
 const formatTickLabel = (value: number): string => {
   if (value >= 1000000) {
@@ -56,52 +68,64 @@ const formatTickLabel = (value: number): string => {
 };
 
 const processLogData = (logs: LogData) => {
-    const now = new Date();
-    const twentyFourHoursAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-  
-    const hourlyData = Array(24).fill(0);
-  
-    logs.results.forEach((log) => {
-      const logTime = new Date(log.timestamp);
-      if (logTime >= twentyFourHoursAgo) {
-        let hourIndex = 23 - Math.floor((now.getTime() - logTime.getTime()) / (60 * 60 * 1000));
-        hourIndex = Math.max(0, Math.min(23, hourIndex));
-        hourlyData[hourIndex]++;
-      }
-    });
-  
-  
-    return hourlyData.map((count, index) => ({
-      hour: index,
-      count: count,
-      date: new Date(now.getTime() - (23 - index) * 60 * 60 * 1000),
-    }));
-  };
-  
-  
+  const now = new Date();
+  const twentyFourHoursAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
 
-const RequestsBarChart = ({
+  const hourlyData = Array(24).fill(0);
+
+  logs.results.forEach((log) => {
+    const logTime = new Date(log.timestamp);
+    if (logTime >= twentyFourHoursAgo) {
+      let hourIndex =
+        23 - Math.floor((now.getTime() - logTime.getTime()) / (60 * 60 * 1000));
+      hourIndex = Math.max(0, Math.min(23, hourIndex));
+      hourlyData[hourIndex]++;
+    }
+  });
+
+  return hourlyData.map((count, index) => ({
+    hour: index,
+    count: count,
+    date: new Date(now.getTime() - (23 - index) * 60 * 60 * 1000),
+  }));
+};
+
+const RequestsBarChart = withTooltip<
+  {
+    data: { hour: number; count: number; date: Date }[];
+    width: number;
+    height: number;
+  },
+  TooltipData
+>(
+  ({
     data,
     width,
     height,
+    tooltipOpen,
+    tooltipLeft,
+    tooltipTop,
+    tooltipData,
+    showTooltip,
+    hideTooltip,
   }: {
     data: { hour: number; count: number; date: Date }[];
     width: number;
     height: number;
-  }) => {
+  } & WithTooltipProvidedProps<TooltipData>) => {
     const margin = { top: 20, right: 20, bottom: 40, left: 40 };
     const innerWidth = width - margin.left - margin.right;
     const innerHeight = height - margin.top - margin.bottom;
-  
+
     const xScale = scaleBand({
       range: [0, innerWidth],
       domain: data.map((d) => d.hour),
       padding: 0.2,
     });
-  
+
     const maxCount = Math.max(...data.map((d) => d.count), 1);
     if (isNaN(maxCount)) {
-      console.error("Invalid maxCount value:", maxCount);
+      console.error('Invalid maxCount value:', maxCount);
     }
     const yScale = scaleLinear({
       range: [innerHeight, 0],
@@ -109,70 +133,103 @@ const RequestsBarChart = ({
       nice: true,
     });
     const yTicks = generateYAxisTicks(isNaN(maxCount) ? 1 : maxCount);
-  
+
     const minBarHeight = 2;
-  
+
     return (
-      <svg
-        width="100%"
-        height="100%"
-        viewBox={`0 0 ${width} ${height}`}
-        preserveAspectRatio="xMidYMid meet"
-      >
-        <GradientTealBlue id="bar-gradient" />
-        <Group left={margin.left} top={margin.top}>
-          {data.map((d) => {
-            const barHeight =
-              d.count === 0
-                ? 0
-                : Math.max(innerHeight - (yScale(d.count) ?? 0), minBarHeight);
-            const barX = xScale(d.hour);
-            return (
-              <Bar
-                key={`bar-${d.hour}`}
-                x={barX ?? 0}
-                y={innerHeight - barHeight}
-                height={barHeight}
-                width={xScale.bandwidth()}
-                fill="url(#bar-gradient)"
-              />
-            );
-          })}
-          {xScale
-            .domain()
-            .filter((_, i) => i % 3 === 0)
-            .map((tick) => {
-              const tickX = xScale(tick);
+      <div style={{ position: 'relative' }}>
+        <svg
+          width="100%"
+          height="100%"
+          viewBox={`0 0 ${width} ${height}`}
+          preserveAspectRatio="xMidYMid meet"
+        >
+          <GradientTealBlue id="bar-gradient" />
+          <Group left={margin.left} top={margin.top}>
+            {data.map((d) => {
+              const barHeight =
+                d.count === 0
+                  ? 0
+                  : Math.max(
+                      innerHeight - (yScale(d.count) ?? 0),
+                      minBarHeight
+                    );
+              const barX = xScale(d.hour);
               return (
-                <text
-                  key={`x-axis-${tick}`}
-                  x={(tickX ?? 0) + xScale.bandwidth() / 2}
-                  y={innerHeight + 20}
-                  textAnchor="middle"
-                  fill="white"
-                  fontSize={10}
-                >
-                  {tick}h
-                </text>
+                <Bar
+                  key={`bar-${d.hour}`}
+                  x={barX ?? 0}
+                  y={innerHeight - barHeight}
+                  height={barHeight}
+                  width={xScale.bandwidth()}
+                  fill="url(#bar-gradient)"
+                  onMouseEnter={() => {
+                    const top = yScale(d.count);
+                    const left = (barX ?? 0) + xScale.bandwidth() / 2;
+                    showTooltip({
+                      tooltipData: d,
+                      tooltipTop: top,
+                      tooltipLeft: left,
+                    });
+                  }}
+                  onMouseLeave={() => hideTooltip()}
+                />
               );
             })}
-          {yTicks.map((tick) => (
-            <text
-              key={`y-axis-${tick}`}
-              x={-10}
-              y={yScale(tick) ?? 0}
-              textAnchor="end"
-              alignmentBaseline="middle"
-              fill="white"
-              fontSize={10}
-            >
-              {formatTickLabel(tick)}
-            </text>
-          ))}
-        </Group>
-      </svg>
+            {xScale
+              .domain()
+              .filter((_, i) => i % 3 === 0)
+              .map((tick) => {
+                const tickX = xScale(tick);
+                return (
+                  <text
+                    key={`x-axis-${tick}`}
+                    x={(tickX ?? 0) + xScale.bandwidth() / 2}
+                    y={innerHeight + 20}
+                    textAnchor="middle"
+                    fill="white"
+                    fontSize={10}
+                  >
+                    {tick}h
+                  </text>
+                );
+              })}
+            {yTicks.map((tick) => (
+              <text
+                key={`y-axis-${tick}`}
+                x={-10}
+                y={yScale(tick) ?? 0}
+                textAnchor="end"
+                alignmentBaseline="middle"
+                fill="white"
+                fontSize={10}
+              >
+                {formatTickLabel(tick)}
+              </text>
+            ))}
+          </Group>
+        </svg>
+        {tooltipOpen && tooltipData && (
+          <Tooltip
+            top={tooltipTop}
+            left={tooltipLeft}
+            style={{
+              ...defaultTooltipStyles,
+              backgroundColor: '#283238',
+              color: 'white',
+            }}
+          >
+            <div>
+              <strong>{`${tooltipData.hour}:00`}</strong>
+            </div>
+            <div>{`Requests: ${tooltipData.count}`}</div>
+            <div>{`${tooltipData.date.toLocaleString()}`}</div>
+          </Tooltip>
+        )}
+      </div>
     );
-  };
+  }
+);
 
 const RequestsCard: React.FC = () => {
   const [logData, setLogData] = useState<Array<{
@@ -186,7 +243,7 @@ const RequestsCard: React.FC = () => {
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
   const chartRef = useRef<HTMLDivElement>(null);
 
-  const useRealData = true;
+  const useRealData = false;
 
   useEffect(() => {
     const fetchLogData = async () => {
@@ -238,7 +295,7 @@ const RequestsCard: React.FC = () => {
   }, []);
 
   return (
-    <Card className="h-full flex flex-col">
+    <Card className="h-full request-card">
       <CardHeader className="pb-0">
         <div className="flex items-center justify-between">
           <CardTitle className="text-xl">Requests</CardTitle>
@@ -247,19 +304,8 @@ const RequestsCard: React.FC = () => {
           Requests to your R2R server over the past 24 hours.
         </CardDescription>
       </CardHeader>
-      <CardContent
-        className="pt-0 flex-grow flex flex-col"
-        style={{ minHeight: '300px', maxHeight: '400px' }}
-      >
-        <div
-          ref={chartRef}
-          className="mt-4 flex-grow"
-          style={{
-            minHeight: '250px',
-            maxHeight: '350px',
-            aspectRatio: '16 / 9',
-          }}
-        >
+      <CardContent className="pt-0 request-card-content">
+        <div ref={chartRef} className="chart-wrapper">
           {isLoading && <p>Loading...</p>}
           {error && <p className="text-red-500">{error}</p>}
           {logData &&
