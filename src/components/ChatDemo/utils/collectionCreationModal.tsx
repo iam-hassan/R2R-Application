@@ -48,10 +48,10 @@ const CollectionCreationModal: React.FC<CollectionCreationModalProps> = ({
         throw new Error('Failed to get authenticated client');
       }
 
-      await client.createCollection(
-        name.trim(),
-        description.trim() || undefined
-      );
+      await client.collections.create({
+        name: name.trim(),
+        description: description.trim() || undefined,
+      });
       toast({
         title: 'Collection Created',
         description: `Collection "${name}" has been successfully created.`,
