@@ -1,3 +1,8 @@
+<!-- curated-import -->
+> **Curated import:** Originally created by [@ehl-markets](https://github.com/ehl-markets) in [ehl-markets/R2R-Application](https://github.com/ehl-markets/R2R-Application). Imported under the **MIT** license with the original commit history, license, and credits preserved.
+
+---
+
 <h2 align="center">
 R2R Dashboard
 </h2>
